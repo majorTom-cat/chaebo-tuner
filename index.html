@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>근음 듣기 — chaebo</title>
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="근음 듣기">
+<meta name="description" content="마이크로 지금 흐르는 곡의 근음(베이스 음)을 실시간으로 알려줘요.">
+<style>
+:root{
+  --bg:#0f1115; --surface:#181b21; --surface-2:#1f232b; --border:#262a33;
+  --text:#e8eaf0; --muted:#9aa3b2; --accent:#f0a848; --danger:#e05d5d;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:'Noto Sans KR',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.topbar{height:52px;display:flex;align-items:center;justify-content:center;gap:8px;
+  border-bottom:1px solid var(--border);background:var(--surface)}
+.wm{font-weight:800;font-size:18px;color:var(--accent);letter-spacing:.5px}
+.wm-sub{color:var(--muted);font-size:14px}
+.tuner-main{max-width:560px;margin:0 auto;padding:24px 16px 60px;text-align:center}
+.tuner-lead{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 24px}
+.tuner-stage{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:32px 20px 28px;margin-bottom:16px}
+.tuner-label{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.tuner-note{font-size:120px;font-weight:800;line-height:1;letter-spacing:-.02em;
+  background:linear-gradient(120deg,#f7bc6a,#ef6461);-webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent;min-height:120px}
+.tuner-oct{font-size:22px;color:var(--muted);font-weight:600;margin-top:2px;min-height:26px}
+.tuner-cents{height:8px;background:var(--surface-2);border-radius:999px;margin:18px auto 0;max-width:260px;position:relative}
+.tuner-cents .tc-center{position:absolute;left:50%;top:-3px;width:2px;height:14px;background:var(--muted)}
+.tuner-cents .tc-dot{position:absolute;top:-3px;width:14px;height:14px;border-radius:50%;
+  background:var(--accent);transform:translateX(-50%);transition:left .08s,background .2s}
+.tuner-hz{font-size:12px;color:var(--muted);margin-top:12px;font-variant-numeric:tabular-nums;min-height:16px}
+.fretboard{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 14px;margin-bottom:16px;overflow-x:auto}
+.fb-title{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 12px;text-align:left}
+.fb-grid{display:grid;grid-template-columns:34px repeat(13,1fr);gap:0;min-width:460px}
+.fb-cell{height:26px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);position:relative}
+.fb-open{border-right:2px solid var(--text)}
+.fb-strname{font-size:12px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.fb-fnum{font-size:10px;color:var(--muted);height:16px;display:flex;align-items:center;justify-content:center}
+.fb-dot{position:absolute;inset:4px;border-radius:50%;background:var(--surface-2);opacity:0}
+.fb-dot.on{opacity:1;background:linear-gradient(120deg,#f7bc6a,#ef6461)}
+.fb-dot.root{box-shadow:0 0 0 2px var(--accent)}
+.tuner-btn{width:100%;max-width:320px;padding:16px;font-size:17px;font-weight:700;border-radius:14px;
+  border:none;cursor:pointer;background:var(--accent);color:#1a1206}
+.tuner-btn.listening{background:var(--surface-2);color:var(--text);border:1px solid var(--accent)}
+.tuner-msg{font-size:13px;color:var(--muted);line-height:1.6;margin-top:16px}
+.tuner-msg.warn{color:var(--danger)}
+.tuner-tip{font-size:12px;color:var(--muted);margin-top:20px;line-height:1.7}
+@media (max-width:480px){.tuner-note{font-size:96px;min-height:96px}}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="wm">chaebo</span><span class="wm-sub">· 근음 듣기</span></header>
+
+<main class="tuner-main">
+  <h1 style="font-size:22px;margin:0 0 8px;">근음 듣기</h1>
+  <p class="tuner-lead">모르는 곡이 흐를 때, 마이크로 들어서 지금의 <b>근음(베이스 음)</b>을 알려줘요. 아래 <b>지판</b>에서 그 음을 어디서 치는지도 표시해요. (저음에 집중해 근음을 잡아요 — 함께 연주하며 근음 잡기용)</p>
+
+  <div class="tuner-stage">
+    <p class="tuner-label">지금 근음</p>
+    <div class="tuner-note" id="t-note">–</div>
+    <div class="tuner-oct" id="t-oct"></div>
+    <div class="tuner-cents"><span class="tc-center"></span><span class="tc-dot" id="t-dot" style="left:50%;opacity:0;"></span></div>
+    <div class="tuner-hz" id="t-hz"></div>
+  </div>
+
+  <div class="fretboard">
+    <p class="fb-title">베이스 지판 — 켜진 자리가 지금 근음</p>
+    <div class="fb-grid" id="t-fretboard"></div>
+  </div>
+
+  <button type="button" class="tuner-btn" id="t-toggle">🎧 듣기 시작</button>
+  <p class="tuner-msg" id="t-msg"></p>
+  <p class="tuner-tip">팁: 휴대폰을 스피커 가까이 두면 더 잘 잡아요. 근음은 화음의 뿌리라, 이걸 치면 어떤 곡이든 함께 연주할 수 있어요. 음이름이 흔들리면 가장 자주 뜨는 음이 근음일 확률이 높아요.<br><br>이 페이지는 인터넷에 아무것도 보내지 않아요 — 소리 분석은 전부 이 기기 안에서만 일어나요.</p>
+</main>
+
+<script>
+/* 근음 듣기 — 마이크로 지금 흐르는 곡의 근음(베이스 음)을 실시간 검출. 저역 집중 autocorrelation. (자체완결판) */
+(function () {
+  var NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  var OPEN = [28, 33, 38, 43];
+  var STR_NAMES = ['G', 'D', 'A', 'E'];
+  var noteEl = document.getElementById('t-note');
+  var octEl = document.getElementById('t-oct');
+  var hzEl = document.getElementById('t-hz');
+  var dotEl = document.getElementById('t-dot');
+  var msgEl = document.getElementById('t-msg');
+  var btn = document.getElementById('t-toggle');
+
+  var fbCells = [];
+  (function buildFretboard() {
+    var grid = document.getElementById('t-fretboard');
+    grid.appendChild(cell('', 'fb-strname'));
+    for (var f = 0; f <= 12; f++) grid.appendChild(cell(f === 0 ? '개방' : String(f), 'fb-fnum'));
+    for (var s = 0; s < 4; s++) {
+      grid.appendChild(cell(STR_NAMES[s], 'fb-strname'));
+      fbCells[s] = [];
+      for (var fr = 0; fr <= 12; fr++) {
+        var c = document.createElement('div');
+        c.className = 'fb-cell' + (fr === 0 ? ' fb-open' : '');
+        var dot = document.createElement('div'); dot.className = 'fb-dot';
+        c.appendChild(dot); grid.appendChild(c);
+        fbCells[s][fr] = dot;
+      }
+    }
+    function cell(txt, cls) { var d = document.createElement('div'); d.className = cls; d.textContent = txt; return d; }
+  })();
+  function lightFretboard(pc) {
+    var lowest = null;
+    for (var s = 0; s < 4; s++) for (var fr = 0; fr <= 12; fr++) {
+      var on = pc >= 0 && ((OPEN[3 - s] + fr) % 12 === pc);
+      fbCells[s][fr].classList.toggle('on', on);
+      fbCells[s][fr].classList.remove('root');
+      if (on) { var m = OPEN[3 - s] + fr; if (lowest === null || m < lowest.m) lowest = { s: s, fr: fr, m: m }; }
+    }
+    if (lowest) fbCells[lowest.s][lowest.fr].classList.add('root');
+  }
+
+  function detect(buf, sr) {
+    var SIZE = buf.length, rms = 0;
+    for (var i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / SIZE);
+    if (rms < 0.006) return null;
+    var minLag = Math.max(2, Math.floor(sr / 400)), maxLag = Math.min(SIZE - 1, Math.ceil(sr / 40));
+    var c0 = 0; for (var i = 0; i < SIZE; i++) c0 += buf[i] * buf[i]; c0 /= SIZE;
+    var corr = new Float32Array(maxLag + 1);
+    var bestLag = -1, best = 0;
+    for (var lag = minLag; lag <= maxLag; lag++) {
+      var c = 0, n = SIZE - lag;
+      for (var i = 0; i < n; i++) c += buf[i] * buf[i + lag];
+      c /= n;
+      corr[lag] = c;
+      if (c > best) { best = c; bestLag = lag; }
+    }
+    if (bestLag < 0) return null;
+    var conf = best / (c0 || 1);
+    if (conf < 0.35) return null;
+    for (var div = 2; div <= 3; div++) {
+      var sub = Math.round(bestLag / div);
+      if (sub >= minLag && corr[sub] >= best * 0.85) { bestLag = sub; break; }
+    }
+    var y1 = corr[bestLag - 1] || 0, y2 = corr[bestLag], y3 = corr[bestLag + 1] || 0;
+    var denom = y1 - 2 * y2 + y3, shift = denom ? 0.5 * (y1 - y3) / denom : 0;
+    if (shift < -1 || shift > 1) shift = 0;
+    return { freq: sr / (bestLag + shift), conf: conf };
+  }
+
+  var audioCtx = null, analyser = null, micStream = null, running = false, rafId = null, lastRun = 0;
+  var hist = [];
+  function midiOf(freq) { return 69 + 12 * Math.log2(freq / 440); }
+
+  function tick(ts) {
+    if (!running) return;
+    rafId = requestAnimationFrame(tick);
+    if (ts - lastRun < 70) return;
+    lastRun = ts;
+    var buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    var res = detect(buf, audioCtx.sampleRate);
+    if (res) {
+      var m = midiOf(res.freq), mr = Math.round(m), pc = ((mr % 12) + 12) % 12;
+      hist.push({ pc: pc, oct: Math.floor(mr / 12) - 1, freq: res.freq, cents: (m - mr) * 100 });
+    } else { hist.push(null); }
+    if (hist.length > 10) hist.shift();
+    var counts = {};
+    hist.forEach(function (h) { if (h) { counts[h.pc] = (counts[h.pc] || 0) + 1; } });
+    var bestPc = -1, bestN = 0;
+    Object.keys(counts).forEach(function (k) { if (counts[k] > bestN) { bestN = counts[k]; bestPc = +k; } });
+    if (bestPc >= 0 && bestN >= 3) {
+      var last = null; for (var i = hist.length - 1; i >= 0; i--) if (hist[i] && hist[i].pc === bestPc) { last = hist[i]; break; }
+      noteEl.textContent = NOTES[bestPc];
+      octEl.textContent = last ? (NOTES[bestPc] + last.oct) : '';
+      hzEl.textContent = last ? (last.freq.toFixed(1) + ' Hz') : '';
+      dotEl.style.opacity = '1';
+      dotEl.style.left = Math.max(4, Math.min(96, 50 + (last ? last.cents : 0) * 0.5)) + '%';
+      lightFretboard(bestPc);
+    } else {
+      noteEl.textContent = '–'; octEl.textContent = ''; hzEl.textContent = '';
+      dotEl.style.opacity = '0'; lightFretboard(-1);
+    }
+  }
+
+  function start() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      msgEl.className = 'tuner-msg warn';
+      msgEl.innerHTML = '이 브라우저에선 마이크를 못 써요. <b>보안 연결(https)</b>이 필요해요.';
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+      .then(function (stream) {
+        micStream = stream;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        var src = audioCtx.createMediaStreamSource(stream);
+        var lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+        var hp = audioCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 35;
+        analyser = audioCtx.createAnalyser(); analyser.fftSize = 4096;
+        src.connect(hp); hp.connect(lp); lp.connect(analyser);
+        running = true; lastRun = 0; hist = [];
+        btn.textContent = '■ 듣기 멈춤'; btn.classList.add('listening');
+        msgEl.className = 'tuner-msg'; msgEl.textContent = '듣는 중… 곡을 스피커로 들려주세요.';
+        rafId = requestAnimationFrame(tick);
+      })
+      .catch(function (e) {
+        msgEl.className = 'tuner-msg warn';
+        msgEl.textContent = '마이크 사용을 허용해 주세요. (' + (e && e.name || '거부됨') + ')';
+      });
+  }
+  function stop() {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); });
+    if (audioCtx) audioCtx.close();
+    micStream = null; audioCtx = null; analyser = null;
+    btn.textContent = '🎧 듣기 시작'; btn.classList.remove('listening');
+    noteEl.textContent = '–'; octEl.textContent = ''; hzEl.textContent = ''; dotEl.style.opacity = '0'; lightFretboard(-1);
+    msgEl.className = 'tuner-msg'; msgEl.textContent = '';
+  }
+  btn.addEventListener('click', function () { running ? stop() : start(); });
+})();
+</script>
+</body>
+</html>
